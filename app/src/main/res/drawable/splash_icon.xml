@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Logo du splash système Android 12+ : même taille visuelle que le logo Compose
+     (176 dp dans un conteneur de 288 dp), pour une transition sans saut de taille. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_launcher_foreground"
+    android:inset="56dp" />

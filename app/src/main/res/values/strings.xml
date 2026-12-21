@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Nuit Verrouillée</string>
+    <string name="accessibility_label">Nuit Verrouillée — garde-fou</string>
+    <string name="accessibility_description">Utilisé uniquement pendant le mode Nuit Verrouillée : détecte le geste matériel de sortie d\'urgence et ramène l\'écran de verrouillage au premier plan. Ne lit aucun contenu à l\'écran.</string>
+    <string name="channel_guard_name">Mode nuit actif</string>
+    <string name="channel_guard_desc">Notification discrète indiquant que le verrou nocturne est actif.</string>
+    <string name="channel_alarm_name">Réveil</string>
+    <string name="channel_alarm_desc">Alarme de réveil de Nuit Verrouillée.</string>
+</resources>

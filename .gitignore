@@ -1,0 +1,31 @@
+# Gradle / Android : sorties de build et cache (jamais versionnés)
+.gradle/
+.kotlin/
+build/
+app/build/
+.externalNativeBuild/
+.cxx/
+captures/
+
+# Fichiers locaux à la machine de développement
+local.properties
+keystore.properties
+.idea/
+*.iml
+
+# Système
+.DS_Store
+Thumbs.db
+
+# Journaux locaux
+*.log
+
+# Clés de signature et paquets générés
+*.jks
+*.keystore
+*.apk
+*.aab
+
+# Outil de production de l'animation holographique (hors app)
+motion-design-claude-code/
+Images references/

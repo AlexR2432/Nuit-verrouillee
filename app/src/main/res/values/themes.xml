@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.NuitVerrouillee.Base" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:colorAccent">#FF8FA6C8</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+
+    <style name="Theme.NuitVerrouillee" parent="Theme.NuitVerrouillee.Base" />
+
+    <!-- Thème de l'activité principale. En API 31+, values-v31 ajoute les attributs
+         de l'API SplashScreen (fond noir + logo existant) pour le démarrage système. -->
+    <style name="Theme.NuitVerrouillee.Launcher" parent="Theme.NuitVerrouillee.Base" />
+
+    <style name="Theme.NuitVerrouillee.Lock" parent="Theme.NuitVerrouillee">
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>
