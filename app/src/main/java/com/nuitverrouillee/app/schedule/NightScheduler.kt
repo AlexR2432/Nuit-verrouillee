@@ -8,6 +8,8 @@ import android.os.Build
 import com.nuitverrouillee.app.alarm.AlarmEngine
 import com.nuitverrouillee.app.core.NightModeController
 import com.nuitverrouillee.app.core.TimeWindow
+import com.nuitverrouillee.app.data.AppTrace
+import com.nuitverrouillee.app.data.ScheduleStateStore
 import com.nuitverrouillee.app.data.SettingsStore
 import com.nuitverrouillee.app.ui.MainActivity
 import java.time.ZonedDateTime
@@ -19,7 +21,8 @@ import java.time.ZonedDateTime
  *   ColorOS qui dégrade setExactAndAllowWhileIdle en fenêtre d'1 h) ;
  * - contrôle +3 min après le début pour rattraper un démarrage raté (killer ColorOS) ;
  * - chien de garde : toutes les 15 min pendant le verrou ;
- * - repli automatique sur setAndAllowWhileIdle si setAlarmClock échoue.
+ * - repli automatique sur setAndAllowWhileIdle si setAlarmClock échoue ;
+ * - chaque opération (succès ou échec) est consignée dans une trace locale bornée.
  */
 object NightScheduler {
 
@@ -63,21 +66,35 @@ object NightScheduler {
     }
 
     fun scheduleNextStart(context: Context) {
-        val settings = SettingsStore.get(context).current
+        val ctx = context.applicationContext
+        val settings = SettingsStore.get(ctx).current
         val next = TimeWindow.nextStart(
             TimeWindow.now(),
             settings.startMinutes,
             settings.endMinutes,
             settings.activeDays
-        ) ?: return
+        )
+        if (next == null) {
+            ScheduleStateStore.get(ctx).clearStartArmed()
+            record(ctx, "scheduleNextStart", false, "no_next_occurrence")
+            return
+        }
+        val triggerAt = next.toInstant().toEpochMilli()
         // ColorOS 17 dégrade setExactAndAllowWhileIdle en fenêtre d'1 h même quand
         // « Alarmes et rappels » est accordé (constaté : window=+1h). setAlarmClock
         // reste exact sans permission : le verrou démarre à l'heure, en Doze compris.
-        setAlarmClock(context, RC_START, next.toInstant().toEpochMilli(), ACTION_START)
+        val ok = setAlarmClock(ctx, RC_START, triggerAt, ACTION_START)
+        val stateStore = ScheduleStateStore.get(ctx)
+        if (ok) {
+            stateStore.setStartArmed(triggerAt, ScheduleStateStore.currentBootCount(ctx))
+        } else {
+            stateStore.clearStartArmed()
+        }
     }
 
     fun scheduleStartCheck(context: Context) {
-        val settings = SettingsStore.get(context).current
+        val ctx = context.applicationContext
+        val settings = SettingsStore.get(ctx).current
         val next = TimeWindow.nextStart(
             TimeWindow.now(),
             settings.startMinutes,
@@ -85,7 +102,7 @@ object NightScheduler {
             settings.activeDays
         ) ?: return
         setExact(
-            context,
+            ctx,
             RC_START_CHECK,
             next.toInstant().toEpochMilli() + START_CHECK_DELAY_MS,
             ACTION_START_CHECK
@@ -95,32 +112,61 @@ object NightScheduler {
     fun scheduleEnd(context: Context, atMillis: Long) {
         // Même raison que le démarrage : garantit l'heure de sortie même si le process
         // a été tué et que le watchdog (inexact) tarde.
-        setAlarmClock(context, RC_END, atMillis, ACTION_END)
+        setAlarmClock(context.applicationContext, RC_END, atMillis, ACTION_END)
     }
 
     fun scheduleWatchdog(context: Context) {
         setExact(
-            context,
+            context.applicationContext,
             RC_WATCHDOG,
             System.currentTimeMillis() + WATCHDOG_INTERVAL_MS,
             ACTION_WATCHDOG
         )
     }
 
-    fun cancelStart(context: Context) = cancel(context, RC_START, ACTION_START)
+    fun cancelStart(context: Context) {
+        val ctx = context.applicationContext
+        cancel(ctx, RC_START, ACTION_START)
+        ScheduleStateStore.get(ctx).clearStartArmed()
+    }
+
     fun cancelStartCheck(context: Context) = cancel(context, RC_START_CHECK, ACTION_START_CHECK)
     fun cancelEnd(context: Context) = cancel(context, RC_END, ACTION_END)
     fun cancelWatchdog(context: Context) = cancel(context, RC_WATCHDOG, ACTION_WATCHDOG)
 
-    fun setInexact(context: Context, requestCode: Int, atMillis: Long, action: String) {
-        val am = context.getSystemService(AlarmManager::class.java) ?: return
-        try {
+    /** État connu de l'alarme START pour ce démarrage système. */
+    fun isStartAlarmKnownArmed(
+        context: Context,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        val ctx = context.applicationContext
+        return ScheduleStateStore.get(ctx).startAlarmState()
+            .isArmed(nowMillis, ScheduleStateStore.currentBootCount(ctx))
+    }
+
+    /** L'alarme START vient d'être consommée (ou n'est plus armée). */
+    fun clearStartAlarmKnowledge(context: Context) {
+        ScheduleStateStore.get(context.applicationContext).clearStartArmed()
+    }
+
+    fun setInexact(context: Context, requestCode: Int, atMillis: Long, action: String): Boolean {
+        val ctx = context.applicationContext
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        if (am == null) {
+            record(ctx, "setAndAllowWhileIdle:${actionLabel(action)}", false, "AlarmManager absent")
+            return false
+        }
+        return try {
             am.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 atMillis,
-                pending(context, requestCode, action)
+                pending(ctx, requestCode, action)
             )
-        } catch (_: Throwable) {
+            record(ctx, "setAndAllowWhileIdle:${actionLabel(action)}", true)
+            true
+        } catch (t: Throwable) {
+            record(ctx, "setAndAllowWhileIdle:${actionLabel(action)}", false, t)
+            false
         }
     }
 
@@ -129,26 +175,45 @@ object NightScheduler {
         requestCode: Int,
         atMillis: Long,
         action: String
-    ) {
-        val am = context.getSystemService(AlarmManager::class.java) ?: return
-        val pi = pending(context, requestCode, action)
+    ): Boolean {
+        val am = context.getSystemService(AlarmManager::class.java)
+        val label = "setExact:${actionLabel(action)}"
+        if (am == null) {
+            record(context, label, false, "AlarmManager absent")
+            return false
+        }
+        val pi = try {
+            pending(context, requestCode, action)
+        } catch (t: Throwable) {
+            record(context, label, false, t)
+            return false
+        }
         val trigger = if (atMillis < System.currentTimeMillis()) {
             System.currentTimeMillis() + 1_000L
         } else {
             atMillis
         }
-        try {
+        return try {
             if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pi)
             } else {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pi)
             }
-        } catch (_: SecurityException) {
+            record(context, label, true)
+            true
+        } catch (e: SecurityException) {
+            record(context, label, false, e)
             try {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pi)
-            } catch (_: Throwable) {
+                record(context, "setAndAllowWhileIdle:${actionLabel(action)}", true)
+                true
+            } catch (t: Throwable) {
+                record(context, "setAndAllowWhileIdle:${actionLabel(action)}", false, t)
+                false
             }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            record(context, label, false, t)
+            false
         }
     }
 
@@ -157,37 +222,54 @@ object NightScheduler {
         requestCode: Int,
         atMillis: Long,
         action: String
-    ) {
-        val am = context.getSystemService(AlarmManager::class.java) ?: return
+    ): Boolean {
+        val am = context.getSystemService(AlarmManager::class.java)
+        val label = "setAlarmClock:${actionLabel(action)}"
+        if (am == null) {
+            record(context, label, false, "AlarmManager absent")
+            return false
+        }
         val trigger = if (atMillis < System.currentTimeMillis()) {
             System.currentTimeMillis() + 1_000L
         } else {
             atMillis
         }
-        val showIntent = PendingIntent.getActivity(
-            context,
-            requestCode + 5_000,
-            Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        try {
+        return try {
+            val showIntent = PendingIntent.getActivity(
+                context,
+                requestCode + 5_000,
+                Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
             am.setAlarmClock(
                 AlarmManager.AlarmClockInfo(trigger, showIntent),
                 pending(context, requestCode, action)
             )
-        } catch (_: Throwable) {
+            record(context, label, true)
+            true
+        } catch (t: Throwable) {
+            record(context, label, false, t)
             setInexact(context, requestCode, trigger, action)
         }
     }
 
-    private fun cancel(context: Context, requestCode: Int, action: String) {
-        val am = context.getSystemService(AlarmManager::class.java) ?: return
-        try {
+    private fun cancel(context: Context, requestCode: Int, action: String): Boolean {
+        val am = context.getSystemService(AlarmManager::class.java)
+        val label = "cancel:${actionLabel(action)}"
+        if (am == null) {
+            record(context, label, false, "AlarmManager absent")
+            return false
+        }
+        return try {
             val pi = pending(context, requestCode, action)
             am.cancel(pi)
             pi.cancel()
-        } catch (_: Throwable) {
+            record(context, label, true)
+            true
+        } catch (t: Throwable) {
+            record(context, label, false, t)
+            false
         }
     }
 
@@ -199,6 +281,22 @@ object NightScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
+
+    private fun record(
+        context: Context,
+        action: String,
+        ok: Boolean,
+        exception: Throwable? = null
+    ) {
+        AppTrace.get(context).record(action, ok, exception)
+    }
+
+    private fun record(context: Context, action: String, ok: Boolean, detail: String) {
+        AppTrace.get(context).recordDetail(action, ok, detail)
+    }
+
+    private fun actionLabel(action: String): String =
+        action.substringAfterLast('.').ifBlank { action }
 
     fun nextStartLabel(context: Context): String? {
         val settings = SettingsStore.get(context).current

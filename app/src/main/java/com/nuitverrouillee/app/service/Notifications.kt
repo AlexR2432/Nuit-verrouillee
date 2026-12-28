@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -23,10 +24,12 @@ object Notifications {
     const val CHANNEL_GUARD = "guard"
     const val CHANNEL_ALARM = "alarm"
     const val CHANNEL_INVITE = "invite"
+    const val CHANNEL_ACCESSIBILITY = "accessibility"
 
     const val ID_GUARD = 1001
     const val ID_ALARM = 1002
     const val ID_INVITE = 1003
+    const val ID_ACCESSIBILITY = 1004
 
     private const val PI_FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
@@ -72,7 +75,18 @@ object Notifications {
             enableVibration(false)
             lockscreenVisibility = Notification.VISIBILITY_SECRET
         }
-        nm.createNotificationChannels(listOf(guard, alarm, invite))
+        val accessibility = NotificationChannel(
+            CHANNEL_ACCESSIBILITY,
+            "Alerte accessibilité",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Alerte quand le service d'accessibilité est coupé."
+            setShowBadge(true)
+            setSound(null, null)
+            enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        nm.createNotificationChannels(listOf(guard, alarm, invite, accessibility))
     }
 
     fun buildGuard(context: Context, endAt: Long, degraded: Boolean = false): Notification {
@@ -180,6 +194,43 @@ object Notifications {
         }
     }
 
+    /**
+     * Alerte quand le service d'accessibilité est coupé (redémarrage, mise à jour, START).
+     * Retourne false sans erreur si POST_NOTIFICATIONS manque (Android 13+) ou si les
+     * notifications sont désactivées.
+     */
+    fun postAccessibilityDisabled(context: Context): Boolean {
+        val openSettings = PendingIntent.getActivity(
+            context,
+            4205,
+            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PI_FLAGS
+        )
+        val text = "Accessibilité désactivée : le verrou ne pourra pas fonctionner. " +
+            "Touchez pour la réactiver"
+        val notification = NotificationCompat.Builder(context, CHANNEL_ACCESSIBILITY)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Nuit Verrouillée")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setOngoing(false)
+            .setContentIntent(openSettings)
+            .build()
+        return notify(context, ID_ACCESSIBILITY, notification)
+    }
+
+    fun cancelAccessibilityAlert(context: Context) {
+        try {
+            NotificationManagerCompat.from(context).cancel(ID_ACCESSIBILITY)
+        } catch (_: Throwable) {
+        }
+    }
+
     fun cancelGuard(context: Context) {
         try {
             NotificationManagerCompat.from(context).cancel(ID_GUARD)
@@ -208,11 +259,13 @@ object Notifications {
      * vérifiée juste au-dessus et l'appel est de toute façon protégé par un try/catch.
      */
     @android.annotation.SuppressLint("MissingPermission")
-    private fun notify(context: Context, id: Int, notification: Notification) {
-        if (!canNotify(context)) return
-        try {
+    private fun notify(context: Context, id: Int, notification: Notification): Boolean {
+        if (!canNotify(context)) return false
+        return try {
             NotificationManagerCompat.from(context).notify(id, notification)
+            true
         } catch (_: Throwable) {
+            false
         }
     }
 

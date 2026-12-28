@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.nuitverrouillee.app.data.AppTrace
 import com.nuitverrouillee.app.data.EventLog
 import com.nuitverrouillee.app.ui.theme.Danger
 import com.nuitverrouillee.app.ui.theme.MoonDim
@@ -29,9 +30,16 @@ import com.nuitverrouillee.app.ui.theme.MoonDim
 fun LogsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val log = remember { EventLog.get(context) }
+    val trace = remember { AppTrace.get(context) }
     var entries by remember { mutableStateOf(log.read(400)) }
+    var traceEntries by remember { mutableStateOf(trace.read()) }
     var confirmClear by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
+
+    fun refresh() {
+        entries = log.read(400)
+        traceEntries = trace.read()
+    }
 
     ScreenScaffold(
         title = "Journal local",
@@ -42,13 +50,16 @@ fun LogsScreen(onBack: () -> Unit) {
             OutlinedButton(onClick = {
                 val clipboard = context.getSystemService(ClipboardManager::class.java)
                 clipboard?.setPrimaryClip(
-                    ClipData.newPlainText("Nuit Verrouillée", log.asText())
+                    ClipData.newPlainText(
+                        "Nuit Verrouillée",
+                        log.asText() + "\n\n" + trace.asText()
+                    )
                 )
                 copied = true
             }) {
                 Text(if (copied) "Copié" else "Copier")
             }
-            OutlinedButton(onClick = { entries = log.read(400) }) {
+            OutlinedButton(onClick = { refresh() }) {
                 Text("Rafraîchir")
             }
             TextButton(onClick = { confirmClear = true }) {
@@ -61,6 +72,39 @@ fun LogsScreen(onBack: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             color = MoonDim
         )
+
+        if (traceEntries.isNotEmpty()) {
+            Text(
+                "Trace planification et accessibilité (50 dernières entrées)",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            traceEntries.reversed().forEach { entry ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp)
+                ) {
+                    Text(
+                        entry.formattedDate(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MoonDim
+                    )
+                    Text(
+                        "${entry.action} — ${if (entry.ok) "OK" else "ÉCHEC"}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    if (entry.exception.isNotBlank()) {
+                        Text(
+                            entry.exception,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            }
+        }
 
         if (entries.isEmpty()) {
             Text(
@@ -105,7 +149,9 @@ fun LogsScreen(onBack: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     log.clear()
+                    trace.clear()
                     entries = emptyList()
+                    traceEntries = emptyList()
                     confirmClear = false
                 }) {
                     Text("Effacer", color = Danger)

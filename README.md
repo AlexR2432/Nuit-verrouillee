@@ -99,7 +99,7 @@ Réglages ColorOS à effectuer manuellement (les chemins peuvent varier selon la
 
 | Réglage | Où (indicatif) | Pourquoi |
 |---|---|---|
-| **Démarrage automatique** | Paramètres > Applications > Démarrage automatique > Nuit Verrouillée | Permet au mode de reprendre après un redémarrage. |
+| **Lancement automatique** | Paramètres > Applications > Lancement automatique > Nuit Verrouillée | Permet au mode de reprendre après un redémarrage. |
 | **Activité en arrière-plan** | Applications > Nuit Verrouillée > Batterie > Autoriser l'activité en arrière-plan | Permet de réafficher le verrou depuis l'arrière-plan. |
 | **Ne pas optimiser** | Batterie > Optimisation de la batterie > Ne pas optimiser Nuit Verrouillée | Évite que ColorOS tue le service pendant la nuit. |
 | **Verrouiller dans les récents** | Récents > appui long sur la carte > cadenas | Évite qu'un balayage des récents arrête l'application. |
@@ -112,9 +112,10 @@ Réglages ColorOS à effectuer manuellement (les chemins peuvent varier selon la
 | **Alarmes et rappels** | Applications > Accès spéciaux > Alarmes et rappels | Utile au contrôle et au watchdog ; le début et la fin utilisent `setAlarmClock`, exact même sans cette autorisation. |
 | **Notifications plein écran** | Applications > Accès spéciaux > Notifications plein écran | Secours pour le réveil et la relance du verrou. |
 
-Les réglages **démarrage automatique**, **activité en arrière-plan** et **verrouillage dans les
+Les réglages **lancement automatique**, **activité en arrière-plan** et **verrouillage dans les
 récents** ne sont pas détectables par l'application : l'assistant vous demande de confirmer
-manuellement que vous les avez activés.
+manuellement que vous les avez activés. L'écran principal rappelle aussi « Lancement automatique »
+et « Activité en arrière-plan » avec un bouton vers la fiche de l'application.
 
 Pour que les contacts VIP sonnent pendant le mode Priorité, marquez-les comme **favoris** dans
 l'application de contacts (l'écran Urgence propose de le faire) et activez « Appels des favoris »
@@ -257,6 +258,8 @@ déranger est restauré et l'application revient à l'écran principal.
 - Le **Journal local** enregistre les activations, fins, sorties d'urgence, réveils, annonces,
   hologrammes et changements d'écran. Il reste dans le stockage privé de l'application, avec une
   rotation à environ 256 Ko, et peut être copié dans le presse-papiers. Aucun envoi réseau.
+- La **trace** (50 dernières entrées) consigne chaque opération de planification (succès ou échec,
+  action, exception) et l'alerte d'accessibilité ; elle est affichée dans le Journal local.
 
 ---
 

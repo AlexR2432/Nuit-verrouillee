@@ -19,7 +19,7 @@ ColorOS ou de l'application**.
 | 0.3 | `adb logcat -c` puis `adb logcat \| Select-String "nuitverrouillee\|AndroidRuntime"` | Aucun crash au lancement. |
 | 0.4 | Relever l'état initial : DND, volume alarme, accessibilité, batterie | Permet de vérifier la restauration après tests. |
 | 0.5 | Ouvrir l'app | Écran sombre, état **Inactif**, aucune erreur. |
-| 0.6 | `.\gradlew.bat testDebugUnitTest` | 51 tests verts : `TimeWindow` (16 : fenêtres, plafond, suspension limitée à la fenêtre active, décalage par changement d'heure de début), `EmergencyCode` (7), `LockAnnouncePolicy` (3 : annonce au démarrage planifié, muette en test ou interrupteur coupé), `LockAnnounceText` (5 : phrase et durée, heures/minutes, singulier/pluriel, plafond), `LockAnnounceClips` (5 : choix des clips embarqués, son de démarrage en tête), `LockHoloPolicy` (5 : hologramme seulement écran allumé, durée d'affichage, grand affichage, demande consommée une fois), `SettingsTest` (10 : teinte libre 0–359°, compte à rebours 20–300 s, délai d'écran, annonce vocale active par défaut / désactivation conservée). |
+| 0.6 | `.\gradlew.bat testDebugUnitTest` | 58 tests verts : `TimeWindow` (16 : fenêtres, plafond, suspension limitée à la fenêtre active, décalage par changement d'heure de début), `EmergencyCode` (7), `LockAnnouncePolicy` (3 : annonce au démarrage planifié, muette en test ou interrupteur coupé), `LockAnnounceText` (5 : phrase et durée, heures/minutes, singulier/pluriel, plafond), `LockAnnounceClips` (5 : choix des clips embarqués, son de démarrage en tête), `LockHoloPolicy` (5 : hologramme seulement écran allumé, durée d'affichage, grand affichage, demande consommée une fois), `SettingsTest` (10 : teinte libre 0–359°, compte à rebours 20–300 s, délai d'écran, annonce vocale active par défaut / désactivation conservée), `TraceFileTest` (4 : limite 50 entrées, persistance, exception/échappement, texte) et `ScheduleStateTest` (3 : état START armé, invalidation au redémarrage, réarmement à l'ouverture). |
 | 0.7 | `.\gradlew.bat lintDebug` | 0 erreur (avertissements tolérés). |
 
 ## 1. Installation et onboarding
@@ -35,6 +35,7 @@ ColorOS ou de l'application**.
 | 1.7 | Activer **Démarrage automatique**, **Activité en arrière-plan**, **Verrouiller dans les récents** puis basculer les interrupteurs manuels | Les trois passent « Confirmé ». |
 | 1.8 | Terminer l'assistant | Retour à l'écran principal ; la carte d'alerte disparaît si tout est vert. |
 | 1.9 | Couper une permission (ex. overlay) et revenir | La carte réapparaît, l'état indique **dégradé** le cas échéant. |
+| 1.10 | Section **Aide ColorOS** de l'écran principal | Aide « Lancement automatique » et « Activité en arrière-plan » ; le bouton ouvre la fiche de l'application (`ACTION_APPLICATION_DETAILS_SETTINGS`). |
 
 ## 2. Planification
 
@@ -50,6 +51,11 @@ ColorOS ou de l'application**.
 | 2.8 | Changer de fuseau (**⚠ destructif**) | Replanification, heure de fin recalculée. |
 | 2.9 | Redémarrer le téléphone, déverrouiller une première fois | Le mode reprend si on est dans la fenêtre (`BOOT_COMPLETED`), sous réserve de l'accessibilité coupée par ColorOS. |
 | 2.10 | Désactiver l'interrupteur général | Toutes les alarmes sont annulées, état **Inactif**. |
+| 2.11 | Couper l'accessibilité puis redémarrer sans ouvrir l'app | Notification « Accessibilité désactivée : le verrou ne pourra pas fonctionner. Touchez pour la réactiver » (ouvre `ACTION_ACCESSIBILITY_SETTINGS`), message rouge dans l'écran principal, trace `ACCESSIBILITY_OFF` et journal `ACCESSIBILITY`. |
+| 2.12 | Refuser `POST_NOTIFICATIONS` (Android 13+) puis redémarrer | Aucun crash ; l'événement reste dans la trace avec `notification=not_posted`. |
+| 2.13 | Fenêtre courte traversant un redémarrage : vérifier `dumpsys alarm` après `BOOT_COMPLETED` sans ouvrir l'app | Alarme `START`/`START_CHECK` recréée par le receiver ; si l'accessibilité est réactivée, `onServiceConnected` réarme aussi les alarmes sans lancer de verrou. |
+| 2.14 | Ouvrir l'app alors que la trace indique que START n'est pas armé | La trace (Journal local, 50 dernières entrées) contient `setAlarmClock:START OK` et/ou `resume_rearm`, et l'alarme `START` réapparaît dans `dumpsys alarm`. |
+| 2.15 | Couper une permission puis vérifier **Journal local** | Chaque échec de planification est consigné avec horodatage, action et exception ; la trace reste limitée à 50 entrées. |
 
 ## 3. Écran de verrouillage et confinement
 

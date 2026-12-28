@@ -13,6 +13,7 @@ import com.nuitverrouillee.app.core.PanicGestureDetector
 import com.nuitverrouillee.app.core.UiGuard
 import com.nuitverrouillee.app.data.EventLog
 import com.nuitverrouillee.app.data.LogEvent
+import com.nuitverrouillee.app.service.Notifications
 
 /**
  * Chien de garde et capteur du geste d'urgence.
@@ -36,6 +37,10 @@ class NightAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         EventLog.get(this).append(LogEvent.TIER, "accessibility_connected")
+        Notifications.cancelAccessibilityAlert(this)
+        // Le système relance le service (démarrage, réactivation manuelle) : réarmer les
+        // alarmes sans lancer le verrou ni d'interface.
+        NightModeController.get(this).onAccessibilityConnected()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {

@@ -27,6 +27,7 @@ object LogEvent {
     const val LOCK_TASK = "LOCK_TASK"
     const val SCREEN = "SCREEN"
     const val TIER = "TIER"
+    const val ACCESSIBILITY = "ACCESSIBILITY"
     const val EXPORT = "EXPORT"
 }
 

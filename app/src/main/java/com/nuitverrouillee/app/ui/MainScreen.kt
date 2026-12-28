@@ -44,6 +44,7 @@ import com.nuitverrouillee.app.core.TimeWindow
 import com.nuitverrouillee.app.data.EventLog
 import com.nuitverrouillee.app.data.LogEvent
 import com.nuitverrouillee.app.data.SettingsStore
+import com.nuitverrouillee.app.onboarding.OemIntents
 import com.nuitverrouillee.app.onboarding.Onboarding
 import com.nuitverrouillee.app.schedule.NightScheduler
 import com.nuitverrouillee.app.ui.theme.Danger
@@ -93,6 +94,9 @@ fun MainScreen(
         TimeWindow.suspensionActive(store.suspensionUntil(), now, window)
     val blockingIssues = remember(settings, now / 5_000L) {
         Onboarding.checks(context, settings).count { it.blocking && !it.ok }
+    }
+    val accessibilityEnabled = remember(now / 5_000L) {
+        Kiosk.isAccessibilityEnabled(context)
     }
     var showTestDialog by remember { mutableStateOf(false) }
     var holoPreviewMinutes by remember { mutableStateOf(0) }
@@ -172,6 +176,16 @@ fun MainScreen(
                         "le service d'accessibilité et l'accès Ne pas déranger pour un confinement complet.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Warning
+                )
+            }
+
+            if (!accessibilityEnabled) {
+                Text(
+                    "Accessibilité désactivée : le verrou ne pourra pas fonctionner. " +
+                        "Réactivez le service d'accessibilité de Nuit Verrouillée dans les réglages.",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Danger
                 )
             }
 
@@ -270,6 +284,21 @@ fun MainScreen(
                 OutlinedButton(onClick = onOpenOnboarding, modifier = Modifier.fillMaxWidth()) {
                     Text("Ouvrir l'assistant")
                 }
+            }
+        }
+
+        Section("Aide ColorOS") {
+            Text(
+                "Pour que le verrou reparte après un redémarrage, activez « Lancement " +
+                    "automatique » et « Activité en arrière-plan » pour Nuit Verrouillée.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedButton(
+                onClick = { OemIntents.openAppDetails(context) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Ouvrir les réglages de l'application")
             }
         }
 

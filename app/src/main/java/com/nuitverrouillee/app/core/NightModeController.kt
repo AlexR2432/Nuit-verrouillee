@@ -5,8 +5,10 @@ import android.content.Intent
 import androidx.core.content.ContextCompat
 import com.nuitverrouillee.app.alarm.AlarmEngine
 import com.nuitverrouillee.app.alarm.LockAnnounce
+import com.nuitverrouillee.app.data.AppTrace
 import com.nuitverrouillee.app.data.EventLog
 import com.nuitverrouillee.app.data.LogEvent
+import com.nuitverrouillee.app.data.ResumePolicy
 import com.nuitverrouillee.app.data.SessionInfo
 import com.nuitverrouillee.app.data.SettingsStore
 import com.nuitverrouillee.app.lock.EmergencyCountdownActivity
@@ -60,8 +62,14 @@ class NightModeController private constructor(context: Context) {
             NightScheduler.rescheduleAll(appContext)
             return
         }
-        NightScheduler.rescheduleAll(appContext)
         val settings = settingsStore.current
+        val startKnownArmed = NightScheduler.isStartAlarmKnownArmed(appContext)
+        if (ResumePolicy.shouldReschedule(settings.enabled, startKnownArmed)) {
+            AppTrace.get(appContext).recordDetail("resume_rearm", true, "start_not_armed")
+        }
+        // Conserver le réarmement systématique existant (autres alarmes, changements hors UI) :
+        // le cas « interrupteur actif et START non armée » est ainsi toujours couvert.
+        NightScheduler.rescheduleAll(appContext)
         if (!settings.enabled) return
         val now = TimeWindow.now()
         val window = TimeWindow.activeWindow(
@@ -85,6 +93,15 @@ class NightModeController private constructor(context: Context) {
         }
         NightScheduler.rescheduleAll(appContext)
         maybeEnterFromWindow(SOURCE_BOOT)
+    }
+
+    /**
+     * Service d'accessibilité relancé par le système : même chemin de réarmement que
+     * [onSystemEvent], sans lancer le verrou ni d'interface.
+     */
+    fun onAccessibilityConnected() {
+        checkDeadline()
+        NightScheduler.rescheduleAll(appContext)
     }
 
     fun onWatchdog() {

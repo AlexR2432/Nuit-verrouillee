@@ -76,7 +76,7 @@ Contraintes observées sur l'appareil de référence et prises en charge par l'a
 - **Nettoyage agressif en arrière-plan** : l'application peut être tuée malgré le foreground
   service, notamment écran éteint prolongé. L'assistant demande donc les exclusions de batterie
   et d'activité en arrière-plan.
-- **Démarrage automatique** désactivé par défaut : sans lui, `BOOT_COMPLETED` ne réveille pas
+- **Lancement automatique** désactivé par défaut : sans lui, `BOOT_COMPLETED` ne réveille pas
   l'application.
 - **Activité en arrière-plan** par application : nécessaire pour les lancements d'Activity depuis
   le service.
@@ -197,7 +197,7 @@ com.nuitverrouillee.app
 ├── core/               (NightModeController, Kiosk, TimeWindow, LockAnnouncePolicy, LockAnnounceText,
 │                        LockHoloPolicy, EmergencyCode, PanicGestureDetector, DndController,
 │                        CallHelper, UiGuard)
-├── data/               (NightSettings, AppTheme, SettingsStore, EventLog)
+├── data/               (NightSettings, AppTheme, SettingsStore, EventLog, AppTrace, ScheduleState)
 ├── schedule/           (NightScheduler, NightReceiver)
 ├── service/            (NightGuardService, Notifications)
 ├── alarm/              (AlarmEngine, AlarmActivity, LockAnnounce, LockAnnounceClips)
@@ -211,7 +211,8 @@ alarme `AlarmManager` à +15 min, suffisante et sans dépendance WorkManager.
 
 Tests JVM : `app/src/test/java/com/nuitverrouillee/app/` — `core/` (`TimeWindow` 16,
 `EmergencyCode` 7, `LockAnnouncePolicy` 3, `LockAnnounceText` 5, `LockHoloPolicy` 5),
-`alarm/` (`LockAnnounceClips` 5) et `data/SettingsTest` (10), soit **51 tests**.
+`alarm/` (`LockAnnounceClips` 5) et `data/` (`SettingsTest` 10, `TraceFileTest` 4,
+`ScheduleStateTest` 3), soit **58 tests**.
 
 Ressources multimédias : 141 clips vocaux `lock_announce_*.mp3` et un son de démarrage
 `lock_holo_boot.mp3` dans `res/raw/`, la vidéo `holo_lock.mp4`, et deux sprites de lune dans
@@ -261,6 +262,14 @@ durée maximale, redémarrage, changement de niveau.
     `Kiosk.launchLock()` crée un overlay transparent de 1 px le temps du lancement, le retire
     ensuite et vérifie que le verrou est visible ; sinon il poste une notification à intention
     plein écran. L'accessibilité coupée par ColorOS doit être réactivée manuellement.
+11. **Réarmement ciblé** : `NightAccessibilityService.onServiceConnected()` replanifie les alarmes
+    sans lancer de verrou ni d'interface ; `NightModeController.onUiResume()` replanifie si
+    l'interrupteur est actif et que l'état connu (`ScheduleState`, compteur de démarrages système)
+    indique qu'aucune alarme `START` n'est armée. `BOOT_COMPLETED`, `MY_PACKAGE_REPLACED` et
+    `START` vérifient l'accessibilité et postent une notification si elle est coupée.
+12. **Trace de planification** : chaque succès/échec d'`AlarmManager` est consigné avec horodatage,
+    action et exception dans `app_trace.log`, borné aux 50 dernières entrées, sans donnée
+    personnelle ; la trace est lisible dans le Journal local.
 
 ---
 
@@ -420,7 +429,8 @@ Composants : `MainActivity`, `LockActivity`, `AlarmActivity`, `EmergencyCountdow
 4. **Verrou** : noir OLED, horloge, heure de fin, réveil prévu, badge de niveau, lien discret
    « Sortie d'urgence » ouvrant le panneau 112 / VIP / code.
 5. **Compte à rebours** : plein écran, compteur, barre de progression, bouton Annuler.
-6. **Journal** : liste horodatée, copie dans le presse-papiers, effacement.
+6. **Journal** : liste horodatée, trace de planification (50 entrées), copie dans le presse-papiers,
+   effacement.
 7. **Réveil** : plein écran, boutons Arrêter et Reporter.
 
 ---
@@ -565,8 +575,8 @@ veille via l'accessibilité puis ferme le verrou.
 
 ## 13. Qualité et vérifications
 
-- `.\gradlew.bat testDebugUnitTest` : 51 tests JVM verts (logique de fenêtre, code d'urgence,
-  annonce vocale, hologramme et réglages).
+- `.\gradlew.bat testDebugUnitTest` : 58 tests JVM verts (logique de fenêtre, code d'urgence,
+  annonce vocale, hologramme, réglages, trace bornée et état de réarmement).
 - `.\gradlew.bat lintDebug` : 0 erreur (avertissements tolérés).
 - `.\gradlew.bat assembleDebug` et `assembleRelease` : compilation vérifiée avec JDK 21.
 - `assembleRelease` utilise `keystore.properties` (non versionné) ou les variables
